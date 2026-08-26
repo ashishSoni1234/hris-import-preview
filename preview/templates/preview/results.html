@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Preview Results — {{ filename }}</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f5f7fa;
+      color: #1a1a2e;
+      padding: 2rem;
+    }
+    a { color: #6366f1; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .page-header {
+      max-width: 900px;
+      margin: 0 auto 2rem;
+      display: flex;
+      align-items: baseline;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .page-header h1 { font-size: 1.5rem; font-weight: 700; }
+    .page-header .filename { color: #6b7280; font-size: .9rem; }
+
+    .container { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.5rem; }
+
+    /* Summary cards */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 1rem;
+    }
+    .stat-card {
+      background: #fff;
+      border-radius: 10px;
+      box-shadow: 0 2px 10px rgba(0,0,0,.06);
+      padding: 1.2rem 1.4rem;
+      text-align: center;
+    }
+    .stat-card .number {
+      font-size: 2rem;
+      font-weight: 700;
+      color: #6366f1;
+      line-height: 1;
+    }
+    .stat-card .label { font-size: .8rem; color: #6b7280; margin-top: .4rem; }
+    .stat-card.danger .number { color: #dc2626; }
+    .stat-card.warning .number { color: #d97706; }
+    .stat-card.success .number { color: #16a34a; }
+
+    /* Sections */
+    .section {
+      background: #fff;
+      border-radius: 10px;
+      box-shadow: 0 2px 10px rgba(0,0,0,.06);
+      overflow: hidden;
+    }
+    .section-header {
+      padding: .85rem 1.4rem;
+      background: #f8f9fb;
+      border-bottom: 1px solid #e5e7eb;
+      display: flex;
+      align-items: center;
+      gap: .6rem;
+    }
+    .section-header h2 { font-size: 1rem; font-weight: 600; }
+    .badge {
+      background: #6366f1;
+      color: #fff;
+      border-radius: 999px;
+      padding: .1rem .55rem;
+      font-size: .75rem;
+      font-weight: 700;
+    }
+    .badge.danger { background: #dc2626; }
+    .badge.warning { background: #d97706; }
+    .section-body { padding: 1.2rem 1.4rem; }
+    .empty-note { color: #9ca3af; font-size: .9rem; font-style: italic; }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .875rem;
+    }
+    thead th {
+      text-align: left;
+      padding: .5rem .8rem;
+      background: #f3f4f6;
+      font-size: .78rem;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      color: #6b7280;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    tbody tr:nth-child(even) { background: #fafafa; }
+    tbody td {
+      padding: .55rem .8rem;
+      border-bottom: 1px solid #f0f0f0;
+      vertical-align: top;
+    }
+    tbody tr:last-child td { border-bottom: none; }
+
+    /* Error table row-num pill */
+    .row-num {
+      display: inline-block;
+      background: #fef3c7;
+      color: #92400e;
+      border-radius: 4px;
+      padding: .1rem .4rem;
+      font-size: .78rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .msg { color: #374151; }
+
+    /* Cycle badge */
+    .cycle-badge {
+      display: inline-block;
+      background: #fef2f2;
+      color: #b91c1c;
+      border: 1px solid #fca5a5;
+      border-radius: 6px;
+      padding: .15rem .5rem;
+      font-size: .78rem;
+      font-weight: 600;
+    }
+
+    .back-link { display: inline-block; margin-bottom: 1rem; font-size: .9rem; }
+  </style>
+</head>
+<body>
+
+  <div class="page-header">
+    <h1>HRIS Import Preview</h1>
+    <span class="filename">{{ filename }}</span>
+  </div>
+
+  <a class="back-link" href="{% url 'preview:upload' %}">← Upload another file</a>
+
+  <div class="container">
+
+    <!-- ===== Summary ===== -->
+    <div class="summary-grid">
+      <div class="stat-card">
+        <div class="number">{{ total_rows }}</div>
+        <div class="label">Source rows</div>
+      </div>
+      <div class="stat-card success">
+        <div class="number">{{ accepted_count }}</div>
+        <div class="label">Accepted employees</div>
+      </div>
+      <div class="stat-card danger">
+        <div class="number">{{ invalid_count }}</div>
+        <div class="label">Rejected rows</div>
+      </div>
+      <div class="stat-card warning">
+        <div class="number">{{ all_errors|length }}</div>
+        <div class="label">Total errors</div>
+      </div>
+      <div class="stat-card">
+        <div class="number">{{ roots|length }}</div>
+        <div class="label">Root employees</div>
+      </div>
+      <div class="stat-card danger">
+        <div class="number">{{ cycle_list|length }}</div>
+        <div class="label">Cycle members</div>
+      </div>
+    </div>
+
+    <!-- ===== Errors ===== -->
+    <div class="section">
+      <div class="section-header">
+        <h2>Validation &amp; Manager Errors</h2>
+        {% if all_errors %}<span class="badge danger">{{ all_errors|length }}</span>{% endif %}
+      </div>
+      <div class="section-body">
+        {% if all_errors %}
+        <table>
+          <thead>
+            <tr>
+              <th style="width:80px">Row</th>
+              <th>Message</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for err in all_errors %}
+            <tr>
+              <td><span class="row-num">{{ err.row_num }}</span></td>
+              <td class="msg">{{ err.message }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <p class="empty-note">No errors — all rows passed validation.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- ===== Root Employees ===== -->
+    <div class="section">
+      <div class="section-header">
+        <h2>Root Employees</h2>
+        <span class="badge">{{ roots|length }}</span>
+      </div>
+      <div class="section-body">
+        {% if roots %}
+        <table>
+          <thead>
+            <tr>
+              <th>Employee ID</th>
+              <th>Name</th>
+              <th>Department</th>
+              <th>Email</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for emp in roots %}
+            <tr>
+              <td><code>{{ emp.employee_id }}</code></td>
+              <td>{{ emp.employee_name }}</td>
+              <td>{{ emp.department }}</td>
+              <td>{{ emp.email }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <p class="empty-note">No root employees found.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- ===== Manager / Direct-Report Counts ===== -->
+    <div class="section">
+      <div class="section-header">
+        <h2>Managers &amp; Direct-Report Counts</h2>
+        <span class="badge">{{ manager_table|length }}</span>
+      </div>
+      <div class="section-body">
+        {% if manager_table %}
+        <table>
+          <thead>
+            <tr>
+              <th>Employee ID</th>
+              <th>Name</th>
+              <th>Department</th>
+              <th style="text-align:right">Direct Reports</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in manager_table %}
+            <tr>
+              <td><code>{{ row.employee_id }}</code></td>
+              <td>{{ row.employee_name }}</td>
+              <td>{{ row.department }}</td>
+              <td style="text-align:right"><strong>{{ row.direct_report_count }}</strong></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <p class="empty-note">No resolved manager relationships found.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- ===== Cycle Members ===== -->
+    <div class="section">
+      <div class="section-header">
+        <h2>Reporting Cycle Members</h2>
+        {% if cycle_list %}
+          <span class="badge danger">{{ cycle_list|length }}</span>
+        {% else %}
+          <span class="badge">0</span>
+        {% endif %}
+      </div>
+      <div class="section-body">
+        {% if cycle_list %}
+        <p style="color:#b91c1c; font-size:.85rem; margin-bottom:1rem;">
+          The following employees are part of a reporting cycle (A→B→C→A). Only loop participants are listed; employees who merely report into a cycle are not shown here.
+        </p>
+
+        {% if cycle_chains_display %}
+        <div style="margin-bottom:1.4rem;">
+          <p style="font-size:.78rem; font-weight:600; color:#6b7280; text-transform:uppercase; letter-spacing:.04em; margin-bottom:.5rem;">Cycle Path(s)</p>
+          {% for chain_str in cycle_chains_display %}
+          <div style="background:#fef2f2; border:1px solid #fca5a5; border-radius:6px; padding:.55rem 1rem; margin-bottom:.4rem; font-size:.85rem; color:#991b1b; font-family: ui-monospace, 'SFMono-Regular', monospace;">
+            ⟳ {{ chain_str }}
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        <table>
+          <thead>
+            <tr>
+              <th>Employee ID</th>
+              <th>Name</th>
+              <th>Department</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for emp in cycle_list %}
+            <tr>
+              <td><code>{{ emp.employee_id }}</code></td>
+              <td>{{ emp.employee_name }}</td>
+              <td>{{ emp.department }}</td>
+              <td><span class="cycle-badge">⟳ In cycle</span></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <p class="empty-note">No reporting cycles detected.</p>
+        {% endif %}
+      </div>
+    </div>
+
+  </div><!-- /container -->
+
+</body>
+</html>
